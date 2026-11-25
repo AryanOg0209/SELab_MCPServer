@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Secrets and local state - NEVER commit (NFR-5, NFR-7)
+.env
+.env.*
+client_secret*.json
+oauth_token.json
+*.sqlite3
+.yt-mcp/
+
+# Obsidian workspace state (notes themselves are committed)
+brain/.obsidian/workspace*.json
+brain/.trash/
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
