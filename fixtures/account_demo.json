@@ -1,0 +1,101 @@
+{
+ "_note": "Synthetic demo account. Not real user data.",
+ "channel_id": "UCdemolearner00000000000",
+ "liked_video_ids": [
+  "pyDecorat01",
+  "pyAsyncio01",
+  "mlLinReg001",
+  "mlNeural001",
+  "ckSourdo001",
+  "gtChords001",
+  "pyTesting01",
+  "dsPandas001"
+ ],
+ "subscriptions": [
+  {
+   "kind": "youtube#subscription",
+   "snippet": {
+    "publishedAt": "2026-03-02T12:00:00Z",
+    "title": "Python Tutor Hub",
+    "resourceId": {
+     "kind": "youtube#channel",
+     "channelId": "UCpyhub00000000000000000"
+    }
+   }
+  },
+  {
+   "kind": "youtube#subscription",
+   "snippet": {
+    "publishedAt": "2026-08-15T12:00:00Z",
+    "title": "ML Mentor",
+    "resourceId": {
+     "kind": "youtube#channel",
+     "channelId": "UCmlmentor00000000000000"
+    }
+   }
+  },
+  {
+   "kind": "youtube#subscription",
+   "snippet": {
+    "publishedAt": "2025-12-20T12:00:00Z",
+    "title": "Home Bake School",
+    "resourceId": {
+     "kind": "youtube#channel",
+     "channelId": "UCbakeschool000000000000"
+    }
+   }
+  },
+  {
+   "kind": "youtube#subscription",
+   "snippet": {
+    "publishedAt": "2026-10-01T12:00:00Z",
+    "title": "Strum Lab",
+    "resourceId": {
+     "kind": "youtube#channel",
+     "channelId": "UCstrumlab00000000000000"
+    }
+   }
+  },
+  {
+   "kind": "youtube#subscription",
+   "snippet": {
+    "publishedAt": "2026-11-10T12:00:00Z",
+    "title": "Data Dojo",
+    "resourceId": {
+     "kind": "youtube#channel",
+     "channelId": "UCdatadojo00000000000000"
+    }
+   }
+  }
+ ],
+ "playlists": [
+  {
+   "kind": "youtube#playlist",
+   "id": "PLdemoWeekendLearning01",
+   "snippet": {
+    "title": "Weekend Learning",
+    "publishedAt": "2026-09-03T18:00:00Z"
+   },
+   "contentDetails": {
+    "itemCount": 4
+   },
+   "status": {
+    "privacyStatus": "private"
+   }
+  },
+  {
+   "kind": "youtube#playlist",
+   "id": "PLdemoBreadProjects0001",
+   "snippet": {
+    "title": "Bread Projects",
+    "publishedAt": "2026-06-01T09:00:00Z"
+   },
+   "contentDetails": {
+    "itemCount": 2
+   },
+   "status": {
+    "privacyStatus": "private"
+   }
+  }
+ ]
+}

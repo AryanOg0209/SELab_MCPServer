@@ -1,0 +1,278 @@
+{
+ "_note": "Synthetic fixtures.",
+ "items": [
+  {
+   "kind": "youtube#channel",
+   "id": "UCpyhub00000000000000000",
+   "snippet": {
+    "title": "Python Tutor Hub",
+    "description": "Beginner friendly Python programming tutorials: syntax, functions, classes, testing and projects. New Python lessons every week.",
+    "customUrl": "@pythontutorhub",
+    "country": "IN"
+   },
+   "statistics": {
+    "videoCount": "240",
+    "subscriberCount": "182000",
+    "hiddenSubscriberCount": false
+   },
+   "contentDetails": {
+    "relatedPlaylists": {
+     "uploads": "UUpyhub00000000000000000"
+    }
+   },
+   "brandingSettings": {
+    "channel": {
+     "keywords": "python programming tutorial beginners coding"
+    }
+   },
+   "topicDetails": {
+    "topicCategories": [
+     "https://en.wikipedia.org/wiki/Technology",
+     "https://en.wikipedia.org/wiki/Knowledge"
+    ]
+   }
+  },
+  {
+   "kind": "youtube#channel",
+   "id": "UCcodecraft0000000000000",
+   "snippet": {
+    "title": "CodeCraft Academy",
+    "description": "Software engineering with Python: clean code, testing with pytest, packaging, debugging and code review for developers.",
+    "customUrl": "@codecraftacademy",
+    "country": "US"
+   },
+   "statistics": {
+    "videoCount": "130",
+    "subscriberCount": "95000",
+    "hiddenSubscriberCount": false
+   },
+   "contentDetails": {
+    "relatedPlaylists": {
+     "uploads": "UUcodecraft0000000000000"
+    }
+   },
+   "brandingSettings": {
+    "channel": {
+     "keywords": "python software engineering clean code testing pytest"
+    }
+   },
+   "topicDetails": {
+    "topicCategories": [
+     "https://en.wikipedia.org/wiki/Technology",
+     "https://en.wikipedia.org/wiki/Knowledge"
+    ]
+   }
+  },
+  {
+   "kind": "youtube#channel",
+   "id": "UCmlmentor00000000000000",
+   "snippet": {
+    "title": "ML Mentor",
+    "description": "Machine learning and deep learning explained with intuition and Python code: regression, neural networks, scikit-learn.",
+    "customUrl": "@mlmentor",
+    "country": "GB"
+   },
+   "statistics": {
+    "videoCount": "88",
+    "hiddenSubscriberCount": true
+   },
+   "contentDetails": {
+    "relatedPlaylists": {
+     "uploads": "UUmlmentor00000000000000"
+    }
+   },
+   "brandingSettings": {
+    "channel": {
+     "keywords": "machine learning deep learning neural networks python ai"
+    }
+   },
+   "topicDetails": {
+    "topicCategories": [
+     "https://en.wikipedia.org/wiki/Technology",
+     "https://en.wikipedia.org/wiki/Knowledge"
+    ]
+   }
+  },
+  {
+   "kind": "youtube#channel",
+   "id": "UCdatadojo00000000000000",
+   "snippet": {
+    "title": "Data Dojo",
+    "description": "Data science with Python: pandas, NumPy, matplotlib visualisation and machine learning workflows for analysts.",
+    "customUrl": "@datadojo",
+    "country": "IN"
+   },
+   "statistics": {
+    "videoCount": "150",
+    "subscriberCount": "61000",
+    "hiddenSubscriberCount": false
+   },
+   "contentDetails": {
+    "relatedPlaylists": {
+     "uploads": "UUdatadojo00000000000000"
+    }
+   },
+   "brandingSettings": {
+    "channel": {
+     "keywords": "data science pandas numpy python analysis machine learning"
+    }
+   },
+   "topicDetails": {
+    "topicCategories": [
+     "https://en.wikipedia.org/wiki/Technology",
+     "https://en.wikipedia.org/wiki/Knowledge"
+    ]
+   }
+  },
+  {
+   "kind": "youtube#channel",
+   "id": "UCbakeschool000000000000",
+   "snippet": {
+    "title": "Home Bake School",
+    "description": "Baking at home made simple: bread, sourdough, cakes and cookies with step by step recipes.",
+    "customUrl": "@homebakeschool",
+    "country": "GB"
+   },
+   "statistics": {
+    "videoCount": "310",
+    "subscriberCount": "240000",
+    "hiddenSubscriberCount": false
+   },
+   "contentDetails": {
+    "relatedPlaylists": {
+     "uploads": "UUbakeschool000000000000"
+    }
+   },
+   "brandingSettings": {
+    "channel": {
+     "keywords": "baking bread sourdough cake cookies recipe"
+    }
+   },
+   "topicDetails": {
+    "topicCategories": [
+     "https://en.wikipedia.org/wiki/Food",
+     "https://en.wikipedia.org/wiki/Lifestyle_(sociology)"
+    ]
+   }
+  },
+  {
+   "kind": "youtube#channel",
+   "id": "UCspicekitchen0000000000",
+   "snippet": {
+    "title": "Spice Route Kitchen",
+    "description": "Indian home cooking recipes in Hindi: dal, biryani, paneer curries and everyday meals.",
+    "customUrl": "@spiceroutekitchen",
+    "country": "IN"
+   },
+   "statistics": {
+    "videoCount": "600",
+    "subscriberCount": "520000",
+    "hiddenSubscriberCount": false
+   },
+   "contentDetails": {
+    "relatedPlaylists": {
+     "uploads": "UUspicekitchen0000000000"
+    }
+   },
+   "brandingSettings": {
+    "channel": {
+     "keywords": "indian cooking recipe hindi curry biryani"
+    }
+   },
+   "topicDetails": {
+    "topicCategories": [
+     "https://en.wikipedia.org/wiki/Food",
+     "https://en.wikipedia.org/wiki/Lifestyle_(sociology)"
+    ]
+   }
+  },
+  {
+   "kind": "youtube#channel",
+   "id": "UCcocinafacil00000000000",
+   "snippet": {
+    "title": "Cocina Facil",
+    "description": "Recetas espanolas faciles: tortilla, paella y cocina casera paso a paso.",
+    "customUrl": "@cocinafacil",
+    "country": "ES"
+   },
+   "statistics": {
+    "videoCount": "200",
+    "subscriberCount": "75000",
+    "hiddenSubscriberCount": false
+   },
+   "contentDetails": {
+    "relatedPlaylists": {
+     "uploads": "UUcocinafacil00000000000"
+    }
+   },
+   "brandingSettings": {
+    "channel": {
+     "keywords": "recetas cocina espanola paella tortilla"
+    }
+   },
+   "topicDetails": {
+    "topicCategories": [
+     "https://en.wikipedia.org/wiki/Food"
+    ]
+   }
+  },
+  {
+   "kind": "youtube#channel",
+   "id": "UCstrumlab00000000000000",
+   "snippet": {
+    "title": "Strum Lab",
+    "description": "Guitar lessons for beginners: chords, strumming patterns, fingerpicking and scales on acoustic guitar.",
+    "customUrl": "@strumlab",
+    "country": "US"
+   },
+   "statistics": {
+    "videoCount": "175",
+    "subscriberCount": "133000",
+    "hiddenSubscriberCount": false
+   },
+   "contentDetails": {
+    "relatedPlaylists": {
+     "uploads": "UUstrumlab00000000000000"
+    }
+   },
+   "brandingSettings": {
+    "channel": {
+     "keywords": "guitar lessons chords strumming beginners acoustic"
+    }
+   },
+   "topicDetails": {
+    "topicCategories": [
+     "https://en.wikipedia.org/wiki/Music",
+     "https://en.wikipedia.org/wiki/Hobby"
+    ]
+   }
+  },
+  {
+   "kind": "youtube#channel",
+   "id": "UCdemolearner00000000000",
+   "snippet": {
+    "title": "Demo Learner (synthetic)",
+    "description": "Synthetic demo account used by YT-MCP fixtures.",
+    "customUrl": "@demolearner"
+   },
+   "statistics": {
+    "videoCount": "0",
+    "subscriberCount": "3",
+    "hiddenSubscriberCount": false
+   },
+   "contentDetails": {
+    "relatedPlaylists": {
+     "uploads": "UUdemolearner00000000000"
+    }
+   },
+   "brandingSettings": {
+    "channel": {
+     "keywords": ""
+    }
+   },
+   "topicDetails": {
+    "topicCategories": []
+   }
+  }
+ ]
+}
