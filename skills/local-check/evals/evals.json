@@ -1,0 +1,11 @@
+{
+  "skill": "local-check",
+  "requirement": "SK-2, TQ-7",
+  "automated": [
+    {"id": "LC-1", "name": "all steps pass in replay mode", "args": ["--skip-tests", "--json"], "expect": ["build PASS", "start_server PASS (9 tools, 2 resources)", "read_only_call PASS", "exit 0"]},
+    {"id": "LC-2", "name": "failure is reported per step", "args": ["--skip-tests", "--json", "--video", "zzzzzzzzzzz"], "expect": ["read_only_call FAIL with VIDEO_NOT_FOUND", "exit code 1"]}
+  ],
+  "manual_llm": [
+    {"id": "LC-M1", "prompt": "Run the local check before I open a PR.", "expect": ["agent runs the script", "reports the PASS/FAIL table", "on failure shows the failing command"]}
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "skill": "brain-refine",
+  "requirement": "SK-4, TQ-7",
+  "automated": [
+    {"id": "BR-1", "name": "move distils into PARA", "expect": ["note moved to resources/", "status distilled", "index regenerated", "log line"]},
+    {"id": "BR-2", "name": "merge rewrites links", "expect": ["source deleted", "links to source now point to target"]},
+    {"id": "BR-3", "name": "fix-links repairs case/spacing", "expect": ["[[YouTube API Quota]] becomes [[youtube-api-quota]]"]}
+  ],
+  "manual_llm": []
+}

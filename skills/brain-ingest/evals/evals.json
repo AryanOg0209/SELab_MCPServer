@@ -1,0 +1,11 @@
+{
+  "skill": "brain-ingest",
+  "requirement": "SK-3, TQ-7",
+  "automated": [
+    {"id": "BI-1", "name": "creates inbox note with frontmatter and requirement links", "expect": ["file in inbox/", "status inbox", "[[FR-7]] present", "sources listed", "log.md line appended"]},
+    {"id": "BI-2", "name": "refuses duplicate slug", "expect": ["second ingest with same title exits with an error"]}
+  ],
+  "manual_llm": [
+    {"id": "BI-M1", "prompt": "Ingest the YouTube errors documentation page into the brain.", "expect": ["summary in own words", "requirements linked", "PR opened"]}
+  ]
+}

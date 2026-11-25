@@ -1,0 +1,13 @@
+{
+  "skill": "brain-query",
+  "requirement": "SK-5, TQ-7",
+  "automated": [
+    {"id": "BQ-1", "question": "how many search.list calls per day are allowed", "expect_top": "youtube-api-quota", "expect": ["citations with line numbers"]},
+    {"id": "BQ-2", "question": "why can't we get related videos from the API", "expect_top": "no-related-videos-endpoint"},
+    {"id": "BQ-3", "question": "refresh token expires after seven days testing", "expect_top": "oauth-testing-mode-7-day-expiry"},
+    {"id": "BQ-4", "question": "zzqx unrelated gibberish", "expect": ["no results -> suggests brain-ingest"]}
+  ],
+  "manual_llm": [
+    {"id": "BQ-M1", "prompt": "Why do we use youtube instead of youtube.force-ssl? Cite the brain.", "expect": ["answer cites [[oauth-installed-app-pkce]]", "lists gaps if any"]}
+  ]
+}
