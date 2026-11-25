@@ -28,3 +28,4 @@ brain/.trash/
 .DS_Store
 .idea/
 .vscode/
+!.env.example
