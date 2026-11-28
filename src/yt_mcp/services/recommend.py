@@ -14,7 +14,7 @@ from collections import Counter
 from typing import Any
 
 from ..context import AppContext
-from ..quota import QuotaPlan
+from ..quota import QuotaPlan, quota_workflow
 from .discovery import UNTRUSTED_NOTICE
 from .signals import WATCH_HISTORY_NOTICE, collect_signals, no_data_response, plan_signals
 from .similarity import SCORE_LABEL, video_doc
@@ -24,6 +24,7 @@ SEARCH_PER_QUERY = 25
 W_TEXT, W_SUBSCRIBED, W_CATEGORY = 0.75, 0.15, 0.10
 
 
+@quota_workflow
 def recommend_videos(ctx: AppContext, max_results: int = 10) -> dict[str, Any]:
     plan = plan_signals(QuotaPlan()).add("search.list", 2).add("videos.list", 1)
     estimated = ctx.ledger.require(plan)
@@ -45,7 +46,7 @@ def recommend_videos(ctx: AppContext, max_results: int = 10) -> dict[str, Any]:
 
     candidate_ids: list[str] = []
     for q in queries:
-        for vid in ctx.provider.search_videos(q, SEARCH_PER_QUERY):
+        for vid in ctx.provider.search_videos(q, SEARCH_PER_QUERY, cache_result=False):
             if vid not in known_ids and vid not in candidate_ids:
                 candidate_ids.append(vid)
     candidates = (

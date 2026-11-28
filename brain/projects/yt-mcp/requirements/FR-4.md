@@ -14,4 +14,6 @@ tags: [requirement, fr]
 
 **Evidence notes:** [[account-signals-no-watch-history]]
 
+**Manual live evidence:** [[live-acceptance]]
+
 **Traceability:** see `docs/traceability.md` and [[requirements-map]].

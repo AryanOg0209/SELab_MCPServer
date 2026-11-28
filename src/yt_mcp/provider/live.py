@@ -1,7 +1,7 @@
 """Live provider: official YouTube Data API v3 over HTTPS (FR-7.1, NFR-1, NFR-8).
 
 * Timeout of 10 s per request and at most 2 retries for transient errors (NFR-1).
-* Every request that reaches YouTube is recorded in the quota ledger via the Meter (FR-7.2).
+* Every dispatched attempt is charged before sending it to YouTube (FR-7.2).
 * Public reads use the API key when configured, otherwise the OAuth token.
 * No scraping and no unofficial endpoints: only ``https://www.googleapis.com/youtube/v3``.
 """
@@ -11,6 +11,10 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Callable
+from concurrent.futures import Future
+from contextlib import contextmanager
+from contextvars import ContextVar
+from threading import BoundedSemaphore, Thread
 from typing import Any
 
 import httpx
@@ -38,6 +42,15 @@ log = logging.getLogger("yt_mcp.live")
 BASE_URL = "https://www.googleapis.com/youtube/v3"
 VIDEO_PARTS = "snippet,contentDetails,statistics,status"
 CHANNEL_PARTS = "snippet,statistics,contentDetails,brandingSettings,topicDetails"
+_HTTP_SLOTS = BoundedSemaphore(8)
+
+
+def _uncertain_write() -> YtMcpError:
+    return YtMcpError(
+        "WRITE_OUTCOME_UNKNOWN",
+        "YouTube may have applied the write before its result could be verified.",
+        "Retry the same confirmed proposal to check its remote state.",
+    )
 
 
 class LiveProvider:
@@ -58,6 +71,47 @@ class LiveProvider:
             base_url=BASE_URL, timeout=httpx.Timeout(settings.http_timeout_seconds)
         )
         self.sleep = sleep
+        self._write_token: ContextVar[str | None] = ContextVar("write_token", default=None)
+
+    @contextmanager
+    def write_session(self):
+        """Use the same OAuth identity for the channel check and every confirmed write."""
+        token = self._write_token.set(self.auth.access_token(write=True))
+        try:
+            yield
+        finally:
+            self._write_token.reset(token)
+
+    def _send(self, method_name: str, retry: bool, http_method: str, path: str, **kwargs):
+        # The synchronous HTTP client's timeout is per phase. Bound the caller's wait
+        # for the complete response as well, including slow response bodies.
+        timeout = self.settings.http_timeout_seconds
+        if not _HTTP_SLOTS.acquire(blocking=False):
+            raise YtMcpError(
+                "NETWORK_BUSY", "YouTube requests are still finishing.", "Retry shortly."
+            )
+        future: Future[httpx.Response] = Future()
+
+        def send() -> None:
+            try:
+                response = self.http.request(http_method, path, timeout=timeout, **kwargs)
+            except Exception as exc:
+                future.set_exception(exc)
+            else:
+                future.set_result(response)
+            finally:
+                _HTTP_SLOTS.release()
+
+        try:
+            self.meter.record(method_name, retry=retry)
+            Thread(target=send, daemon=True).start()
+        except BaseException:
+            _HTTP_SLOTS.release()
+            raise
+        try:
+            return future.result(timeout=timeout)
+        except TimeoutError as exc:
+            raise httpx.ReadTimeout("YouTube request exceeded its overall deadline") from exc
 
     # ---- HTTP core -------------------------------------------------------------------
     def _request(
@@ -75,6 +129,7 @@ class LiveProvider:
         params = {k: v for k, v in params.items() if v is not None}
         refreshed = False
         attempts = 0
+        write_token = self._write_token.get()
         while True:
             headers: dict[str, str] = {"Accept": "application/json"}
             query = dict(params)
@@ -85,32 +140,55 @@ class LiveProvider:
                         "No YouTube API key is configured and no Google sign-in exists.",
                         "Set YT_MCP_API_KEY in the MCP client config, or call auth_start.",
                     )
-                headers["Authorization"] = f"Bearer {self.auth.access_token(write=write)}"
+                bearer = write_token or self.auth.access_token(write=write)
+                headers["Authorization"] = f"Bearer {bearer}"
             else:
                 query["key"] = self.settings.api_key
             try:
-                resp = self.http.request(
-                    http_method, path, params=query, headers=headers, json=json_body
+                resp = self._send(
+                    method_name,
+                    bool(attempts),
+                    http_method,
+                    path,
+                    params=query,
+                    headers=headers,
+                    json=json_body,
                 )
-            except (httpx.TimeoutException, httpx.TransportError) as exc:
+            except httpx.TransportError as exc:
+                if write:
+                    raise _uncertain_write() from None
                 kind = "timeout" if isinstance(exc, httpx.TimeoutException) else "connection"
                 if attempts < self.settings.http_max_retries:
                     attempts += 1
                     self.sleep(0.5 * attempts)
                     continue
                 raise network_error(kind) from None
-            self.meter.record(method_name)  # request reached YouTube -> counts toward quota
             if 200 <= resp.status_code < 300:
-                return resp.json() if resp.content else {}
+                try:
+                    return resp.json() if resp.content else {}
+                except ValueError:
+                    if write:
+                        raise _uncertain_write() from None
+                    raise
             body = _safe_json(resp)
             err = api_error(resp.status_code, body)
             if err.code == "QUOTA_EXCEEDED":
                 self.meter.mark_exhausted()
-            if err.code == "AUTH_EXPIRED" and not refreshed and "Authorization" in headers:
+            if write and (resp.status_code >= 500 or err.code == "API_UNAVAILABLE"):
+                raise _uncertain_write()
+            if (
+                not write
+                and not write_token
+                and err.code == "AUTH_EXPIRED"
+                and not refreshed
+                and "Authorization" in headers
+                and attempts < self.settings.http_max_retries
+            ):
                 refreshed = True
-                self.auth.refresh()  # raises AUTH_EXPIRED itself if refresh is rejected
+                self.auth.refresh()
+                attempts += 1
                 continue
-            if err.transient and attempts < self.settings.http_max_retries:
+            if not write and err.transient and attempts < self.settings.http_max_retries:
                 attempts += 1
                 self.sleep(0.5 * attempts)
                 continue
@@ -122,6 +200,7 @@ class LiveProvider:
     ) -> list[dict[str, Any]]:
         items: list[dict[str, Any]] = []
         token = None
+        seen_tokens: set[str] = set()
         while len(items) < max_results:
             page = self._request(
                 method_name,
@@ -132,18 +211,28 @@ class LiveProvider:
             )
             items.extend(page.get("items", []))
             token = page.get("nextPageToken")
-            if not token:
+            if not token or token in seen_tokens:
                 break
+            seen_tokens.add(token)
         return items[:max_results]
 
     # ---- public data -----------------------------------------------------------------
-    def get_videos(self, ids: list[str]) -> list[Video]:
+    def get_videos(self, ids: list[str], *, personal: bool = False) -> list[Video]:
         out: list[Video] = []
         for batch in chunks(dedupe(ids)):
             data = self._request(
-                "videos.list", "GET", "/videos", {"part": VIDEO_PARTS, "id": ",".join(batch)}
+                "videos.list",
+                "GET",
+                "/videos",
+                {"part": VIDEO_PARTS, "id": ",".join(batch)},
+                personal=personal,
             )
-            out.extend(parse_video(item) for item in data.get("items", []))
+            videos = (parse_video(item) for item in data.get("items", []))
+            out.extend(
+                video
+                for video in videos
+                if personal or video.privacy_status in ("public", "unlisted")
+            )
         return out
 
     def search_videos(
@@ -256,6 +345,8 @@ class LiveProvider:
                 "status": {"privacyStatus": privacy},
             },
         )
+        if not isinstance(data, dict) or not data.get("id"):
+            raise _uncertain_write()
         return data["id"]
 
     def insert_playlist_item(self, playlist_id: str, video_id: str, position: int) -> None:

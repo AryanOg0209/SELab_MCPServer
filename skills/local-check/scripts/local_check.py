@@ -32,16 +32,16 @@ EXPECTED_RESOURCES = {"skill://video-to-playlist", "skill://local-check"}
 
 
 def step_build() -> tuple[bool, str]:
-    code = (
-        "import compileall, sys, yt_mcp, yt_mcp.server; "
-        f"sys.exit(0 if compileall.compile_dir(r'{ROOT / 'src'}', quiet=1) else 1)"
-    )
-    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=ROOT)
-    if proc.returncode != 0:
-        return False, (proc.stderr or proc.stdout).strip().splitlines()[-1:][0] if (
-            proc.stderr or proc.stdout
-        ) else "build failed"
-    return True, "import + compileall ok"
+    with tempfile.TemporaryDirectory(prefix="yt-mcp-dist-") as directory:
+        command = [sys.executable, "-m", "build", "--no-isolation", "--outdir", directory]
+        proc = subprocess.run(command, capture_output=True, text=True, cwd=ROOT)
+        if proc.returncode:
+            lines = (proc.stderr or proc.stdout).strip().splitlines()
+            return False, lines[-1] if lines else "package build failed"
+        output = Path(directory)
+        if not any(output.glob("*.tar.gz")) or not any(output.glob("*.whl")):
+            return False, "build did not produce a source distribution and wheel"
+    return True, "source distribution and wheel built"
 
 
 def step_tests() -> tuple[bool, str]:

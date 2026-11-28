@@ -93,8 +93,10 @@ class ReplayProvider:
         return score
 
     # ---- public data -----------------------------------------------------------------
-    def get_videos(self, ids: list[str]) -> list[Video]:
+    def get_videos(self, ids: list[str], *, personal: bool = False) -> list[Video]:
         self._enter("get_videos")
+        if personal:
+            self.auth.require(write=False)
         ids = dedupe(ids)
         for _ in chunks(ids):
             self.meter.record("videos.list")

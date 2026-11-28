@@ -17,7 +17,9 @@ authors = [
 dependencies = [
   "mcp>=2.3,<3",
   "httpx>=0.27,<1",
+  "typing-extensions>=4.12",
   "tzdata>=2024.1; sys_platform == 'win32'",
+  "pywin32>=311; sys_platform == 'win32'",
 ]
 
 [project.optional-dependencies]
@@ -27,10 +29,14 @@ dev = [
   "ruff>=0.6",
   "pyyaml>=6",
   "build>=1.2",
+  "hatchling>=1.24",
 ]
 
 [project.scripts]
 yt-mcp = "yt_mcp.__main__:main"
+
+[tool.hatch.build.targets.sdist]
+exclude = ["/.srs-audit-deps", "/.yt-mcp-implementation", "/.yt-mcp-round2"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/yt_mcp"]

@@ -16,7 +16,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from ..context import AppContext
-from ..quota import QuotaPlan
+from ..quota import QuotaPlan, quota_workflow
 from .signals import WATCH_HISTORY_NOTICE, collect_signals, no_data_response, plan_signals
 
 APP = "app-computed"
@@ -66,6 +66,7 @@ def _compare(stamps: list[datetime], now: datetime, days: int) -> dict[str, Any]
     }
 
 
+@quota_workflow
 def analyze_engagement(ctx: AppContext, period_days: int = 90) -> dict[str, Any]:
     estimated = ctx.ledger.require(plan_signals(QuotaPlan()))
     sig = collect_signals(ctx)
@@ -77,7 +78,7 @@ def analyze_engagement(ctx: AppContext, period_days: int = 90) -> dict[str, Any]
     missing: list[str] = [
         f"{name}: {info['reason']}"
         for name, info in sig.sources.items()
-        if info["status"] == "unavailable"
+        if info["status"] in ("unavailable", "partial")
     ]
 
     # FR-4.1 top channels / categories (from liked + playlist videos)
@@ -106,6 +107,9 @@ def analyze_engagement(ctx: AppContext, period_days: int = 90) -> dict[str, Any]
     add_ts = [t for t in (_parse_ts(i.added_at) for i, _ in sig.playlist_entries) if t]
     trends = {
         "source": APP + " from timestamps " + YT,
+        "coverage": "Trends reflect available timestamps within the reported sample limits.",
+        "subscriptions_with_timestamps": len(sub_ts),
+        "playlist_additions_with_timestamps": len(add_ts),
         "subscriptions_by_month": _monthly(sub_ts),
         "playlist_additions_by_month": _monthly(add_ts),
         "period_comparison": {

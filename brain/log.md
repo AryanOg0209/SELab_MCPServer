@@ -40,3 +40,6 @@ Format: `- YYYY-MM-DD HH:MM | skill | author | detail`
 - 2026-11-25 12:17 | brain-refine | Naman Jindal | moved [[prompt-injection-untrusted-metadata]] to resources/ (status distilled)
 - 2026-11-25 12:17 | brain-refine | Naman Jindal | moved [[playlist-selection-greedy-knapsack]] to resources/ (status distilled)
 - 2026-11-25 12:17 | brain-refine | Kabir Ahuja | moved [[python-mcp-sdk-v2]] to resources/ (status distilled)
+- 2026-11-28 | vault update (AI-assisted) | Codex | Added [[youtube-live-setup-windows]] and [[playlist-write-recovery]], updated [[quota-management]], [[security-and-privacy]] and OAuth guidance, and linked requirement notes.
+
+- 2026-11-28 | vault update (AI-assisted) | Codex | Recorded [[live-acceptance]], Windows OAuth troubleshooting, retry evidence boundaries, and sign-out practice. Linked FR-3 through FR-6 and TQ-5.

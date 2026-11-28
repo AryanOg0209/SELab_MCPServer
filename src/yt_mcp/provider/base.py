@@ -21,13 +21,13 @@ MAX_IDS_PER_CALL = 50  # videos.list / channels.list accept up to 50 IDs (batchi
 
 
 class Meter(Protocol):
-    def record(self, method: str, count: int = 1) -> None: ...
+    def record(self, method: str, count: int = 1, *, retry: bool = False) -> None: ...
 
     def mark_exhausted(self) -> None: ...
 
 
 class NullMeter:
-    def record(self, method: str, count: int = 1) -> None:
+    def record(self, method: str, count: int = 1, *, retry: bool = False) -> None:
         return None
 
     def mark_exhausted(self) -> None:
@@ -38,8 +38,8 @@ class YouTubeProvider(Protocol):
     mode: str
 
     # ---- public data (API key or OAuth) ----------------------------------------------
-    def get_videos(self, ids: list[str]) -> list[Video]:
-        """videos.list(part=snippet,contentDetails,statistics,status), batched by 50."""
+    def get_videos(self, ids: list[str], *, personal: bool = False) -> list[Video]:
+        """Fetch video metadata by ID, with explicit OAuth for personal reads."""
 
     def search_videos(
         self, query: str, max_results: int, relevance_language: str | None = None

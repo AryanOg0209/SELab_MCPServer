@@ -7,14 +7,14 @@ input never costs quota.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from .errors import invalid_channel_ref, invalid_input, invalid_video_ref
 
 VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 CHANNEL_ID_RE = re.compile(r"^UC[A-Za-z0-9_-]{22}$")
-HANDLE_RE = re.compile(r"^@?[A-Za-z0-9._-]{3,30}$")
 USERNAME_RE = re.compile(r"^[A-Za-z0-9]{1,100}$")
 LANGUAGE_RE = re.compile(r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?$")
 PROPOSAL_ID_RE = re.compile(r"^[a-f0-9]{32}$")
@@ -49,8 +49,13 @@ def parse_video_ref(value: object) -> str:
     looks_like_url = "/" in raw or "." in raw
     if not looks_like_url:
         raise invalid_video_ref(raw)
-    url = _as_url(raw)
-    host = (url.hostname or "").lower()
+    try:
+        url = _as_url(raw)
+        host = (url.hostname or "").lower()
+    except ValueError:
+        raise invalid_video_ref(raw) from None
+    if url.scheme not in ("http", "https"):
+        raise invalid_video_ref(raw)
     candidate = None
     if host in _SHORT_HOSTS:
         candidate = url.path.lstrip("/").split("/")[0]
@@ -71,6 +76,17 @@ class ChannelRef:
     value: str
 
 
+def _valid_handle(value: str) -> bool:
+    handle = value.removeprefix("@")
+    separators = "._-·"
+    if not 1 <= len(handle) <= 30 or handle[0] in separators or handle[-1] in separators:
+        return False
+    ascii_only = handle.isascii()
+    if ascii_only and len(handle) < 3:
+        return False
+    return all(ch in separators or unicodedata.category(ch)[0] in "LMN" for ch in handle)
+
+
 def parse_channel_ref(value: object) -> ChannelRef:
     """Accept channel URLs, IDs and handles (FR-2.1)."""
     if not isinstance(value, str):
@@ -80,20 +96,26 @@ def parse_channel_ref(value: object) -> ChannelRef:
         raise invalid_channel_ref(raw)
     if CHANNEL_ID_RE.match(raw):
         return ChannelRef("id", raw)
-    if raw.startswith("@") and HANDLE_RE.match(raw):
+    if raw.startswith("@") and _valid_handle(raw):
         return ChannelRef("handle", raw)
     if "/" in raw or raw.lower().startswith(("youtube.com", "www.youtube.com", "m.youtube.com")):
-        url = _as_url(raw)
+        try:
+            url = _as_url(raw)
+        except ValueError:
+            raise invalid_channel_ref(raw) from None
         host = (url.hostname or "").lower()
-        if host not in _YT_HOSTS:
+        if url.scheme not in ("http", "https") or host not in _YT_HOSTS:
             raise invalid_channel_ref(raw)
         parts = [p for p in url.path.split("/") if p]
         if not parts:
             raise invalid_channel_ref(raw)
-        head = parts[0]
+        try:
+            head = unquote(parts[0], errors="strict")
+        except UnicodeError:
+            raise invalid_channel_ref(raw) from None
         if head == "channel" and len(parts) >= 2 and CHANNEL_ID_RE.match(parts[1]):
             return ChannelRef("id", parts[1])
-        if head.startswith("@") and HANDLE_RE.match(head):
+        if head.startswith("@") and _valid_handle(head):
             return ChannelRef("handle", head)
         if head == "user" and len(parts) >= 2 and USERNAME_RE.match(parts[1]):
             return ChannelRef("username", parts[1])
@@ -103,7 +125,7 @@ def parse_channel_ref(value: object) -> ChannelRef:
             err.next_action = "Open the channel and copy its @handle or /channel/UC... URL instead."
             raise err
         raise invalid_channel_ref(raw)
-    if HANDLE_RE.match(raw):  # bare handle without "@"
+    if _valid_handle(raw):  # bare handle without "@"
         return ChannelRef("handle", "@" + raw)
     raise invalid_channel_ref(raw)
 

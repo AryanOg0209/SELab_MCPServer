@@ -9,6 +9,7 @@ match the SRS and the decisions recorded in docs/adr/.
 
 from __future__ import annotations
 
+import math
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -121,6 +122,14 @@ class Settings:
     def __post_init__(self) -> None:
         if self.mode not in ("replay", "live"):
             raise ValueError("YT_MCP_MODE must be 'replay' or 'live'")
+        if not math.isfinite(self.http_timeout_seconds) or self.http_timeout_seconds <= 0:
+            raise ValueError("YT_MCP_HTTP_TIMEOUT must be a positive number")
+        self.http_timeout_seconds = min(self.http_timeout_seconds, 10.0)
+        self.http_max_retries = max(0, min(self.http_max_retries, 2))
+        if min(self.daily_unit_limit, self.daily_search_limit, self.quota_reserve_units) < 0:
+            raise ValueError("YouTube quota limits and reserves must be non-negative")
+        if any(value < 0 for cost in self.costs.values() for value in cost.values()):
+            raise ValueError("YouTube quota costs must be non-negative")
         self.data_dir = Path(self.data_dir)
         # Clamp every TTL to the 30-day maximum (NFR-7).
         self.cache_ttls = {
