@@ -27,5 +27,5 @@ scheduled GitHub run and the Stage 4 client evaluation are separate evidence.
 The successful retry checks completed-write idempotency. See
 [[playlist-write-recovery]] for the automated lost-response cases.
 
-Record: [Naman changelog](../../../naman_changelog.md). Reproduction:
+Release summary: [project changelog](../../../CHANGELOG.md). Reproduction:
 [[youtube-live-setup-windows]]. Session practice: [[security-and-privacy]].

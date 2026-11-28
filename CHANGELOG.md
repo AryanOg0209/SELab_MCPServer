@@ -32,7 +32,7 @@ versioning: [SemVer](https://semver.org/). Stage tags: `v0.1.0-stage1`, `v0.2.0-
 
 - 243 offline tests and 18 automated skill evaluations passed. The installed wheel served a replay request over stdio, and the vault validator passed 53 notes and ADR citations.
 - The public live smoke suite passed. A later OAuth run verified discovery, recommendations, engagement analysis, confirmation-gated private playlist creation, and a retry with the same playlist ID. Google confirmed revocation, and the local token was removed.
-- Gitleaks found no credentials in local Git history. The working-tree audit found no confirmed credentials. See [Naman's changelog](naman_changelog.md) for the detailed verification record.
+- Gitleaks found no credentials in local Git history. The working-tree audit found no confirmed credentials. See the [live acceptance note](brain/projects/yt-mcp/live-acceptance.md) for the live test record.
 
 ### Earlier unreleased entries
 

@@ -148,7 +148,8 @@ def test_interrupted_create_is_recovered_not_duplicated(make_ctx):
         "x", f"desc {svc.marker(prop['proposal_id'])}", "private"
     )
     ctx.storage.execute(
-        "UPDATE proposals SET status='creating' WHERE proposal_id=?", (prop["proposal_id"],)
+        "UPDATE proposals SET status='creating', owner_channel=? WHERE proposal_id=?",
+        (ctx.raw_provider.get_my_channel_id(), prop["proposal_id"]),
     )
     out = create(ctx, prop)
     assert out["status"] == "created" and out["playlist_id"] == pid

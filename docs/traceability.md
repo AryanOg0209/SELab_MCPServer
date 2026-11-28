@@ -71,8 +71,8 @@ follow `docs/issues.md`; PR numbers follow the PR plan in `docs/development-plan
 ## SRS audit follow-up
 
 DEF-006 through DEF-011 link the audit corrections to regression coverage in the
-[defect log](testing/defect-log.md). The [implementation changelog](../naman_changelog.md)
-records the Windows verification and the outstanding live checks.
+[defect log](testing/defect-log.md). The [live acceptance note](../brain/projects/yt-mcp/live-acceptance.md)
+records the manual Windows verification and distinguishes it from scheduled CI.
 
 ## Example walkthrough: note -> ADR -> code -> test (Stage 4)
 
