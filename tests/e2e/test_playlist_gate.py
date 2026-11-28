@@ -171,3 +171,75 @@ def test_privacy_shown_and_respected(make_ctx):
     assert prop["privacy"] == "unlisted"
     out = create(ctx, prop)
     assert ctx.raw_provider.created[out["playlist_id"]]["privacy"] == "unlisted"
+
+
+def test_unverified_playlist_insert_is_never_reissued(make_ctx):
+    unknown = YtMcpError("WRITE_OUTCOME_UNKNOWN", "response lost")
+    ctx = make_ctx(faults={"insert_playlist": [unknown]})
+    prop = propose(ctx)
+    assert create(ctx, prop)["error"]["code"] == "WRITE_OUTCOME_UNKNOWN"
+    assert create(ctx, prop)["error"]["code"] == "PLAYLIST_RECOVERY_REQUIRED"
+    assert ctx.raw_provider.calls.count("insert_playlist") == 1
+
+
+def test_item_with_lost_response_is_reconciled_before_resume(make_ctx, monkeypatch):
+    ctx = make_ctx()
+    prop = propose(ctx)
+    insert = ctx.raw_provider.insert_playlist_item
+
+    def lost_response(playlist_id, video_id, position):
+        insert(playlist_id, video_id, position)
+        raise YtMcpError("WRITE_OUTCOME_UNKNOWN", "response lost")
+
+    monkeypatch.setattr(ctx.raw_provider, "insert_playlist_item", lost_response)
+    first = create(ctx, prop)
+    assert first["status"] == "partially_created"
+    assert first["failed_or_skipped"][0]["state"] == "in_flight"
+    assert ctx.raw_provider.calls.count("insert_playlist_item") == 1
+
+    monkeypatch.setattr(ctx.raw_provider, "insert_playlist_item", insert)
+    retry = create(ctx, prop)
+    assert retry["status"] == "created"
+    assert retry["playlist_id"] == first["playlist_id"]
+    assert ctx.raw_provider.calls.count("insert_playlist_item") == prop["video_count"]
+
+
+def test_completed_result_checks_mode_authorisation_and_channel(make_ctx, monkeypatch):
+    ctx = make_ctx()
+    prop = propose(ctx)
+    assert create(ctx, prop)["status"] == "created"
+    monkeypatch.setattr(ctx.raw_provider, "get_my_channel_id", lambda: "other-channel")
+    assert create(ctx, prop)["error"]["code"] == "PROPOSAL_ACCOUNT_MISMATCH"
+    ctx.auth.revoke()
+    assert create(ctx, prop)["error"]["code"] == "AUTH_REQUIRED"
+    ctx.settings.mode = "live"
+    assert create(ctx, prop)["error"]["code"] == "PROPOSAL_MODE_MISMATCH"
+
+
+def test_a_second_connection_cannot_claim_an_in_flight_playlist(make_ctx, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    ctx = make_ctx()
+    competing = make_ctx()
+    prop = propose(ctx)
+    started, finish = Event(), Event()
+    original = ctx.raw_provider.insert_playlist
+
+    def blocked_insert(*args):
+        started.set()
+        assert finish.wait(5)
+        return original(*args)
+
+    monkeypatch.setattr(ctx.raw_provider, "insert_playlist", blocked_insert)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        first = pool.submit(
+            svc.create_playlist, ctx, prop["proposal_id"], prop["proposal_hash"], True
+        )
+        try:
+            assert started.wait(5)
+            assert create(competing, prop)["error"]["code"] == "PLAYLIST_RECOVERY_REQUIRED"
+            assert "insert_playlist" not in competing.raw_provider.calls
+        finally:
+            finish.set()
+        assert first.result()["status"] == "created"

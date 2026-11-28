@@ -50,3 +50,43 @@ def test_def005_links_in_descriptions_are_not_topic_terms():
     assert not {"https", "com", "www", "youtu", "github", "instagram", "click", "link"} & set(
         tokens
     )
+
+
+def test_def006_proposal_reports_small_duration_shortfall(make_ctx):
+    out = call_tool(
+        make_ctx(), "propose_playlist", {"topic": "python beginners", "total_minutes": 60}
+    )
+    assert out["ok"]
+    assert 54 <= out["total_minutes"] < 60
+    assert any("shortfall" in entry for entry in out["unmet_constraints"])
+
+
+def test_def007_explicit_language_variant_requires_matching_metadata():
+    from yt_mcp.models import Video
+    from yt_mcp.services.playlist import _language_matches
+
+    video = Video(id="pyBasics001", title="Example", default_audio_language="pt-PT")
+    assert _language_matches(video, "pt") is True
+    assert _language_matches(video, "pt-BR") is False
+    assert _language_matches(video, "pt-PT") is True
+    video.default_audio_language = "pt"
+    assert _language_matches(video, "pt-BR") is None
+
+
+def test_def008_failed_playlist_source_is_visible_in_both_tools(make_ctx):
+    from yt_mcp.errors import YtMcpError
+
+    for tool in ("recommend_videos", "analyze_engagement"):
+        fault = YtMcpError("FORBIDDEN", "playlist inaccessible")
+        ctx = make_ctx(faults={"get_playlist_items": [fault, None]})
+        result = call_tool(ctx, tool)
+        assert result["ok"] and result["status"] == "ok"
+        sources = (
+            result["signal_sources"]
+            if tool == "recommend_videos"
+            else result["data_availability"]["sources"]
+        )
+        assert sources["liked_videos"]["sample_limit"] == 50
+        assert sources["playlist_items"]["status"] == "partial"
+        assert sources["playlist_items"]["count"] > 0
+        assert sources["playlist_items"]["failed_playlists"][0]["error_code"] == "FORBIDDEN"

@@ -189,3 +189,28 @@ def test_only_create_playlist_reaches_write_methods():
 def test_cached_data_retention_max_30_days(settings):
     assert max(settings.cache_ttls.values()) <= 30 * 24 * 3600
     assert Path(settings.db_path).parent == settings.data_dir
+
+
+def test_log_traceback_redacts_exception_credentials(capsys):
+    import logging
+
+    from yt_mcp.logging_setup import configure_logging
+
+    root = logging.getLogger()
+    handlers, level = root.handlers[:], root.level
+    httpx_logger = logging.getLogger("httpx")
+    httpx_level = httpx_logger.level
+    marker = "example" + "-exception-secret"
+    try:
+        configure_logging()
+        try:
+            raise ValueError("token=" + marker)
+        except ValueError:
+            logging.getLogger("yt_mcp.security_test").exception("Unexpected failure")
+        stderr = capsys.readouterr().err
+        assert marker not in stderr
+        assert "token=[REDACTED]" in stderr
+    finally:
+        root.handlers = handlers
+        root.setLevel(level)
+        httpx_logger.setLevel(httpx_level)

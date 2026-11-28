@@ -156,3 +156,11 @@ def test_internal_errors_are_wrapped(make_ctx, monkeypatch):
     out = call_tool(ctx, "get_video_details", {"video": "pyBasics001"})
     assert out["error"]["code"] == "INTERNAL_ERROR"
     assert "ya29" not in str(out) and "secret internal" not in str(out)
+
+
+def test_malformed_video_authority_is_a_validation_error(make_ctx):
+    ctx = make_ctx()
+    for tool in ("get_video_details", "find_similar_videos"):
+        result = call_tool(ctx, tool, {"video": "https://[youtube.com/watch?v=pyBasics001"})
+        assert result["error"]["code"] == "INVALID_VIDEO_REFERENCE"
+    assert ctx.raw_provider.calls == []
