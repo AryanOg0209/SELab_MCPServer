@@ -11,11 +11,13 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Callable
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
+from threading import Event, Thread
 from typing import Any
 
-from .config import Settings
+from .config import MAX_CACHE_TTL_SECONDS, Settings
 from .quota import QuotaLedger
 from .storage import Storage
 
@@ -37,8 +39,8 @@ class LedgerMeter:
     def __init__(self, ledger: QuotaLedger):
         self.ledger = ledger
 
-    def record(self, method: str, count: int = 1) -> None:
-        self.ledger.record(method, count)
+    def record(self, method: str, count: int = 1, *, retry: bool = False) -> None:
+        self.ledger.record(method, count, retry=retry)
 
     def mark_exhausted(self) -> None:
         self.ledger.mark_exhausted()
@@ -54,6 +56,30 @@ class AppContext:
     raw_provider: Any
     clock: Callable[[], float] = time.time
     extras: dict[str, Any] = field(default_factory=dict)
+
+    @contextmanager
+    def maintain_cache(self):
+        """Purge expired public metadata while the stdio server is idle."""
+        stop = Event()
+
+        def purge() -> None:
+            while True:
+                self.storage.cache_changed.clear()
+                if stop.is_set():
+                    break
+                self.storage.cache_purge_expired(MAX_CACHE_TTL_SECONDS)
+                expiry = self.storage.cache_next_expiry(MAX_CACHE_TTL_SECONDS)
+                delay = 30 if expiry is None else max(0, min(30, expiry - time.time()))
+                self.storage.cache_changed.wait(delay)
+
+        worker = Thread(target=purge, daemon=True, name="yt-mcp-cache-purge")
+        worker.start()
+        try:
+            yield
+        finally:
+            stop.set()
+            self.storage.cache_changed.set()
+            worker.join()
 
 
 def build_context(
@@ -93,5 +119,5 @@ def build_context(
             load_fixtures(find_dir("fixtures", settings.fixtures_dir)), auth, meter
         )
 
-    provider = CachingProvider(raw, storage, settings)
+    provider = CachingProvider(raw, storage, settings, require_network=ledger.require_network)
     return AppContext(settings, storage, ledger, auth, provider, raw, clock)

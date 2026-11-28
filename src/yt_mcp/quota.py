@@ -7,7 +7,7 @@ Two independent daily buckets are tracked, as stated in SRS 2.5 / 3.3:
 Workflow rule: every service builds a ``QuotaPlan`` (worst-case estimate) and calls
 ``ledger.require(plan)`` **before** its first provider call. If the plan does not fit the
 remaining budget (minus the configured reserve), a ``QUOTA_BUDGET_EXCEEDED`` error is raised
-and no API call is made. Actual usage is recorded per request by ``MeteredProvider``.
+and no API call is made. Each dispatched attempt is charged against the ledger.
 
 The ledger is an *estimate*: usage from other apps sharing the Google Cloud project is not
 visible, so ``get_server_status`` labels it as such. A real ``quotaExceeded`` response from
@@ -21,12 +21,15 @@ from __future__ import annotations
 
 import time
 from collections import Counter
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from functools import wraps
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from .config import Settings
-from .errors import quota_budget_exceeded
+from .errors import YtMcpError, quota_budget_exceeded
 from .storage import Storage
 
 PACIFIC = ZoneInfo("America/Los_Angeles")  # YouTube quota resets at midnight Pacific Time
@@ -60,11 +63,46 @@ class QuotaPlan:
         return {"units": units, "search": search}
 
 
+@dataclass
+class _Workflow:
+    reservation_id: str = field(default_factory=lambda: uuid4().hex)
+    cache_error: YtMcpError | None = None
+
+
+def quota_workflow(fn):
+    """Keep a reservation scoped to one service invocation, including direct calls."""
+
+    @wraps(fn)
+    def run(ctx, *args, **kwargs):
+        with ctx.provider.cache_snapshot():
+            return ctx.ledger.run_workflow(fn, ctx, *args, **kwargs)
+
+    return run
+
+
 class QuotaLedger:
     def __init__(self, storage: Storage, settings: Settings):
         self.storage = storage
         self.settings = settings
         self.mode = settings.mode
+        self._workflow: ContextVar[_Workflow | None] = ContextVar("quota_workflow", default=None)
+
+    def run_workflow(self, fn, *args, **kwargs):
+        workflow = _Workflow()
+        token = self._workflow.set(workflow)
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            self._workflow.reset(token)
+            self.storage.execute(
+                "DELETE FROM quota_reservations WHERE reservation_id = ?",
+                (workflow.reservation_id,),
+            )
+
+    def require_network(self) -> None:
+        workflow = self._workflow.get()
+        if workflow and workflow.cache_error:
+            raise workflow.cache_error
 
     # ---- reading ---------------------------------------------------------------------
     def used(self, now: float | None = None) -> dict[str, int]:
@@ -86,39 +124,96 @@ class QuotaLedger:
         """Remaining budget *available for planning* (daily limit - used - reserve)."""
         if self.is_exhausted(now):
             return {"units": 0, "search": 0}
-        used = self.used(now)
+        stamp = time.time() if now is None else now
+        used = self.used(stamp)
+        reserved = self.storage.query(
+            "SELECT COALESCE(SUM(units), 0) AS units, COALESCE(SUM(search_calls), 0) AS search "
+            "FROM quota_reservations WHERE mode = ? AND quota_day = ? AND expires_at > ?",
+            (self.mode, quota_day(stamp), stamp),
+        )[0]
         return {
             "units": max(
                 0,
-                self.settings.daily_unit_limit - used["units"] - self.settings.quota_reserve_units,
+                self.settings.daily_unit_limit
+                - used["units"]
+                - self.settings.quota_reserve_units
+                - reserved["units"],
             ),
-            "search": max(0, self.settings.daily_search_limit - used["search"]),
+            "search": max(
+                0, self.settings.daily_search_limit - used["search"] - reserved["search"]
+            ),
         }
 
     # ---- planning (pre-flight) ---------------------------------------------------------
-    def require(self, plan: QuotaPlan, now: float | None = None) -> dict[str, int]:
-        """Raise QUOTA_BUDGET_EXCEEDED unless the whole plan fits. Makes no API call."""
+    def require(
+        self, plan: QuotaPlan, now: float | None = None, *, allow_cache_only: bool = False
+    ) -> dict[str, int]:
+        """Reserve both quota buckets before a service can dispatch requests."""
+        stamp = time.time() if now is None else now
         needed = plan.cost(self.settings)
-        remaining = self.remaining(now)
-        if needed["units"] > remaining["units"] or needed["search"] > remaining["search"]:
-            raise quota_budget_exceeded(needed, remaining)
+        workflow = self._workflow.get()
+        with self.storage.transaction():
+            remaining = self.remaining(stamp)
+            if any(needed[key] > remaining[key] for key in needed):
+                error = quota_budget_exceeded(needed, remaining)
+                if workflow and allow_cache_only:
+                    workflow.cache_error = error
+                    return {"units": 0, "search": 0}
+                raise error
+            if workflow:
+                self.storage.execute(
+                    "DELETE FROM quota_reservations WHERE expires_at <= ?", (stamp,)
+                )
+                self.storage.execute(
+                    "INSERT INTO quota_reservations VALUES (?, ?, ?, ?, ?, ?)",
+                    (
+                        workflow.reservation_id,
+                        quota_day(stamp),
+                        self.mode,
+                        needed["units"],
+                        needed["search"],
+                        stamp + 900,
+                    ),
+                )
         return needed
 
-    # ---- recording (per request) -----------------------------------------------------
-    def record(self, method: str, count: int = 1, now: float | None = None) -> None:
+    def record(
+        self, method: str, count: int = 1, now: float | None = None, *, retry: bool = False
+    ) -> None:
+        """Charge an attempt atomically before dispatch. Retry costs use free capacity."""
+        self.require_network()
+        stamp = time.time() if now is None else now
+        day = quota_day(stamp)
         cost = self.settings.cost(method)
-        self.storage.execute(
-            "INSERT INTO quota_events(quota_day, mode, method, units, search_calls, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (
-                quota_day(now),
-                self.mode,
-                method,
-                cost["units"] * count,
-                cost["search"] * count,
-                time.time() if now is None else now,
-            ),
-        )
+        needed = {key: cost[key] * count for key in ("units", "search")}
+        workflow = self._workflow.get()
+        with self.storage.transaction():
+            free = self.remaining(stamp)
+            reserved = {"units": 0, "search": 0}
+            if workflow:
+                rows = self.storage.query(
+                    "SELECT units, search_calls FROM quota_reservations "
+                    "WHERE reservation_id = ? AND quota_day = ? AND expires_at > ?",
+                    (workflow.reservation_id, day, stamp),
+                )
+                if not rows:
+                    raise quota_budget_exceeded(needed, {"units": 0, "search": 0}, dispatch=True)
+                if not retry:
+                    reserved = {"units": rows[0]["units"], "search": rows[0]["search_calls"]}
+            available = {key: free[key] + reserved[key] for key in needed}
+            if self.is_exhausted(stamp) or any(needed[key] > available[key] for key in needed):
+                raise quota_budget_exceeded(needed, available, dispatch=True)
+            if workflow and not retry:
+                self.storage.execute(
+                    "UPDATE quota_reservations SET units = units - ?, search_calls = search_calls - ? "
+                    "WHERE reservation_id = ?",
+                    (*(min(needed[key], reserved[key]) for key in needed), workflow.reservation_id),
+                )
+            self.storage.execute(
+                "INSERT INTO quota_events(quota_day, mode, method, units, search_calls, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (day, self.mode, method, needed["units"], needed["search"], stamp),
+            )
 
     def mark_exhausted(self, now: float | None = None) -> None:
         self.storage.execute(

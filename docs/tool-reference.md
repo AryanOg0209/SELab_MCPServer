@@ -1,8 +1,10 @@
 # Developer / MCP tool reference
 
 All tools return a JSON object with `ok`. On failure `ok` is `false`, MCP `isError` is
-`true`, and `error = {code, message, next_action, details?}`. Exact JSON Schemas can be listed
-with `tools/list` (e.g. in MCP Inspector).
+`true`, and `error = {code, message, next_action, details?}`. Input and structured output JSON Schemas are advertised by
+`tools/list` (e.g. in MCP Inspector). The output schemas cover success responses and the
+structured service error envelope. MCP clients can also receive protocol-level errors,
+such as a request rejected during SDK argument validation.
 
 ## Tools
 

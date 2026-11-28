@@ -3,7 +3,7 @@ title: OAuth for installed apps with PKCE
 type: research
 status: distilled
 created: 2026-11-25
-updated: 2026-11-25
+updated: 2026-11-28
 authors: [Aryan Malik]
 tags: [oauth, security]
 requirements: [FR-6, FR-3, NFR-5]
@@ -25,7 +25,7 @@ ai_assisted: true
 
 - `auth/oauth.py`: one-shot loopback listener, PKCE S256, `state` check, token exchange ([[FR-6]]).
 - Request only `youtube.readonly` by default, adding `youtube` only for playlist creation (ADR-002, [[NFR-5]]).
-- Tokens are stored in `~/.yt-mcp/oauth_token.json` with mode 0600, never in the repo, logs or tool output; see [[security-and-privacy]].
+- Tokens are stored in `~/.yt-mcp/oauth_token.json` with POSIX mode 0600 or Windows user-bound DPAPI and an owner-only ACL. Windows migrates legacy plaintext tokens on load. Tokens stay out of the repo, logs and tool output; see [[security-and-privacy]].
 
 ## Related requirements
 

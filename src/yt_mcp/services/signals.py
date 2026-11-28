@@ -88,9 +88,10 @@ def collect_signals(ctx: AppContext) -> Signals:
     sig.subscriptions = attempt("subscriptions", lambda: ctx.provider.get_subscriptions(MAX_ITEMS))
     sig.playlists = attempt("playlists", lambda: ctx.provider.get_my_playlists(MAX_ITEMS))
 
+    failed_playlists: list[dict[str, str]] = []
+
     def read_playlist_items():
         entries: list[tuple[PlaylistItem, Playlist]] = []
-        unreadable = []
         for pl in sig.playlists[:MAX_PLAYLISTS]:
             try:
                 for item in ctx.provider.get_playlist_items(
@@ -100,16 +101,36 @@ def collect_signals(ctx: AppContext) -> Signals:
             except YtMcpError as err:
                 if err.code in GLOBAL_ERRORS:
                     raise
-                unreadable.append(pl.title)
-        if unreadable and not entries:
-            raise YtMcpError("PLAYLISTS_UNREADABLE", "playlist items could not be read")
+                errors.append(err)
+                failed_playlists.append({"title": pl.title, "error_code": err.code})
         return entries
 
+    for source in ("liked_videos", "subscriptions", "playlists"):
+        sig.sources[source]["sample_limit"] = MAX_ITEMS
+
     if sig.playlists:
-        sig.playlist_entries = attempt("playlist_items", read_playlist_items)
+        sig.playlist_entries = read_playlist_items()
+        inspected = sig.playlists[:MAX_PLAYLISTS]
+        item_source = _status(sig.playlist_entries)
+        item_source.update(
+            playlists_inspected=len(inspected),
+            playlist_limit=MAX_PLAYLISTS,
+            per_playlist_limit=ITEMS_PER_PLAYLIST,
+            sample_capped=len(sig.playlists) > MAX_PLAYLISTS
+            or any(
+                p.item_count is not None and p.item_count > ITEMS_PER_PLAYLIST for p in inspected
+            ),
+        )
+        if failed_playlists:
+            item_source["status"] = (
+                "unavailable" if len(failed_playlists) == len(inspected) else "partial"
+            )
+            item_source["reason"] = "Some playlist item reads failed."
+            item_source["failed_playlists"] = failed_playlists
+        sig.sources["playlist_items"] = item_source
         ids = list(dict.fromkeys(item.video_id for item, _ in sig.playlist_entries))
         if ids:
-            videos = attempt("playlist_videos", lambda: ctx.provider.get_videos(ids))
+            videos = attempt("playlist_videos", lambda: ctx.provider.get_videos(ids, personal=True))
             sig.playlist_videos = {v.id: v for v in videos}
 
     if (

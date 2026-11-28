@@ -5,6 +5,37 @@ versioning: [SemVer](https://semver.org/). Stage tags: `v0.1.0-stage1`, `v0.2.0-
 `v0.3.0-stage3`, `v1.0.0`.
 
 ## [Unreleased]
+
+### Added
+
+- Structured MCP output schemas for all nine tools. The local-check skill now builds both the source distribution and wheel.
+- Second-brain notes covering Windows live setup, playlist recovery, live acceptance, and OAuth sign-out.
+
+### Changed
+
+- Quota preflight reserves both quota buckets and credits known cache hits. Each dispatched API attempt is charged, and fully cached public workflows can complete after quota exhaustion.
+- Recommendations and engagement analysis report failed playlist reads and sampling limits.
+- Expired cache entries are purged during server operation and at startup. Windows OAuth tokens use user-bound DPAPI protection with an owner-only ACL.
+
+### Fixed
+
+- Playlist proposals show every positive duration shortfall and respect explicit language variants.
+- Malformed video URLs return a validation error before any provider call. Unicode and percent-encoded channel handles are supported.
+- Playlist writes record attempts durably, bind retries to the original provider mode and channel, and reconcile uncertain results before resuming.
+
+### Security
+
+- Public video tools reject private metadata. Shared video caches keep only explicitly public entries and remove older non-public entries. Authorised personal reads and searches derived from account signals bypass the shared cache.
+- Exception tracebacks receive secret redaction. Git ignores SQLite sidecars and local audit folders, and both built distributions were checked for credential files and scratch artifacts.
+
+### Verification
+
+- 243 offline tests and 18 automated skill evaluations passed. The installed wheel served a replay request over stdio, and the vault validator passed 53 notes and ADR citations.
+- The public live smoke suite passed. A later OAuth run verified discovery, recommendations, engagement analysis, confirmation-gated private playlist creation, and a retry with the same playlist ID. Google confirmed revocation, and the local token was removed.
+- Gitleaks found no credentials in local Git history. The working-tree audit found no confirmed credentials. See [Naman's changelog](naman_changelog.md) for the detailed verification record.
+
+### Earlier unreleased entries
+
 ### Added
 - `scripts/demo.py`, `scripts/oauth_login.py`, `scripts/run_full_demo.sh` for the live end-to-end demo.
 - `min_video_seconds` playlist filter (default 60 s) and `~/.yt-mcp/env` loading (no secrets in MCP client configs).

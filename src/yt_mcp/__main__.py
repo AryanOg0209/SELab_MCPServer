@@ -21,7 +21,11 @@ def main() -> None:
     from .server import create_server
 
     logging.getLogger("yt_mcp").info("Starting YT-MCP over stdio (mode=%s)", settings.mode)
-    create_server(ctx).run("stdio")
+    try:
+        with ctx.maintain_cache():
+            create_server(ctx).run("stdio")
+    finally:
+        ctx.storage.close()
 
 
 if __name__ == "__main__":

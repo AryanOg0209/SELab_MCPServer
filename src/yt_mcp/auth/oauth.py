@@ -263,11 +263,11 @@ class GoogleOAuth:
                 "AUTH_FAILED", "Google rejected the sign-in.", "Call auth_start again."
             )
         body = resp.json()
-        previous = self.store.load() or {}
         self.store.save(
             {
                 "access_token": body["access_token"],
-                "refresh_token": body.get("refresh_token") or previous.get("refresh_token"),
+                # Fresh consent may select another Google account.
+                "refresh_token": body.get("refresh_token"),
                 "expires_at": self.clock() + int(body.get("expires_in", 3600)),
                 "scopes": body.get("scope", "").split(),
             }

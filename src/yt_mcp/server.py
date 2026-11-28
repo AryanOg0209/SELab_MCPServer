@@ -20,6 +20,7 @@ from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import Field, StrictBool
 
 from . import __version__
+from . import output_schemas as output
 from .context import AppContext, find_dir
 from .errors import YtMcpError
 from .services import analysis, discovery, playlist, recommend
@@ -79,7 +80,7 @@ def create_server(ctx: AppContext) -> MCPServer:
     @mcp.tool(annotations=READ_ONLY)
     def get_video_details(
         video: Annotated[str, Field(description="YouTube video URL or 11-character video ID")],
-    ) -> CallToolResult:
+    ) -> Annotated[CallToolResult, output.ToolOutput[output.VideoDetails]]:
         """Fetch public metadata for one video (title, description, tags, category, duration,
         channel, language). Use it to summarise a video from official metadata only."""
         return run_tool(lambda: discovery.get_video_details(ctx, parse_video_ref(video)))
@@ -92,7 +93,7 @@ def create_server(ctx: AppContext) -> MCPServer:
         candidate_pool: Annotated[
             int, Field(description="Candidates to fetch and rank, 5-50")
         ] = 25,
-    ) -> CallToolResult:
+    ) -> Annotated[CallToolResult, output.ToolOutput[output.SimilarVideos]]:
         """FR-1: find and rank videos similar to a given video, with reasons. Ranking is local
         (TF-IDF + cosine + category/duration/tag scoring) because YouTube has no related-videos
         endpoint."""
@@ -118,7 +119,7 @@ def create_server(ctx: AppContext) -> MCPServer:
         candidate_pool: Annotated[
             int, Field(description="Candidate channels to compare, 3-20")
         ] = 10,
-    ) -> CallToolResult:
+    ) -> Annotated[CallToolResult, output.ToolOutput[output.SimilarChannels]]:
         """FR-2: find and rank channels similar to a given channel using channel descriptions
         and recent-upload metadata, with brief reasons. Works when statistics are hidden."""
 
@@ -134,7 +135,7 @@ def create_server(ctx: AppContext) -> MCPServer:
     @mcp.tool(annotations=READ_ONLY)
     def recommend_videos(
         max_results: Annotated[int, Field(description="Number of recommendations, 1-25")] = 10,
-    ) -> CallToolResult:
+    ) -> Annotated[CallToolResult, output.ToolOutput[output.Recommendations | output.NoData]]:
         """FR-3 (OAuth): recommend videos from the signed-in user's liked videos, subscriptions
         and playlists, with short explanations. Watch history is not available from the API."""
         return run_tool(
@@ -147,7 +148,7 @@ def create_server(ctx: AppContext) -> MCPServer:
         period_days: Annotated[
             int, Field(description="Length of each comparison period, 7-365 days")
         ] = 90,
-    ) -> CallToolResult:
+    ) -> Annotated[CallToolResult, output.ToolOutput[output.Engagement | output.NoData]]:
         """FR-4 (OAuth): analyse the user's liked videos, subscriptions and playlists - top
         channels/categories, duration preferences, trends and period comparison. This is not
         watch history; app-computed values are labelled."""
@@ -174,7 +175,7 @@ def create_server(ctx: AppContext) -> MCPServer:
             str, Field(description="private (default), unlisted or public")
         ] = "private",
         title: Annotated[str | None, Field(description="Optional playlist title")] = None,
-    ) -> CallToolResult:
+    ) -> Annotated[CallToolResult, output.ToolOutput[output.PlaylistPreview]]:
         """FR-5 step 1: build and preview a playlist that never exceeds the total duration or
         per-video limit. Writes nothing. Show the preview to the user and get explicit approval
         before calling create_playlist. Example: 'two hours on X, no video over 20 minutes' ->
@@ -209,7 +210,7 @@ def create_server(ctx: AppContext) -> MCPServer:
         confirmed: Annotated[
             StrictBool, Field(description="true ONLY if the user explicitly approved this proposal")
         ] = False,
-    ) -> CallToolResult:
+    ) -> Annotated[CallToolResult, output.ToolOutput[output.PlaylistResult]]:
         """FR-5 step 2 (OAuth write scope): create the displayed proposal in the user's account.
         Requires the user's explicit approval (confirmed=true), an unchanged and unexpired
         proposal, a YouTube channel and enough quota. Private by default. Retrying the same
@@ -236,7 +237,7 @@ def create_server(ctx: AppContext) -> MCPServer:
         revoke: Annotated[
             StrictBool, Field(description="true to sign out and delete stored tokens")
         ] = False,
-    ) -> CallToolResult:
+    ) -> Annotated[CallToolResult, output.ToolOutput[output.AuthStarted | output.AuthRevoked]]:
         """FR-6: start Google OAuth sign-in (returns a consent link), or sign out with
         revoke=true. Requests only the scopes needed. Use again when a sign-in expires (Testing
         mode refresh tokens expire after 7 days)."""
@@ -251,7 +252,7 @@ def create_server(ctx: AppContext) -> MCPServer:
 
     # ---------------------------------------------------------------- get_server_status
     @mcp.tool(annotations=READ_ONLY)
-    def get_server_status() -> CallToolResult:
+    def get_server_status() -> Annotated[CallToolResult, output.ToolOutput[output.ServerStatus]]:
         """Report provider mode, sign-in state, quota estimate and cache status. Never shows
         credentials."""
 

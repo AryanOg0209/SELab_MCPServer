@@ -68,6 +68,12 @@ follow `docs/issues.md`; PR numbers follow the PR plan in `docs/development-plan
 | SK-4 | `skills/brain-refine/` - evals BR-1..3 |
 | SK-5 | `skills/brain-query/` - evals BQ-1..4 |
 
+## SRS audit follow-up
+
+DEF-006 through DEF-011 link the audit corrections to regression coverage in the
+[defect log](testing/defect-log.md). The [implementation changelog](../naman_changelog.md)
+records the Windows verification and the outstanding live checks.
+
 ## Example walkthrough: note -> ADR -> code -> test (Stage 4)
 
 [[prompt-injection-untrusted-metadata]] (brain/resources) -> **ADR-0005** (confirmation gate)

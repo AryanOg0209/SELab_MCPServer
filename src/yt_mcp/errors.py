@@ -83,11 +83,18 @@ def channel_not_found(ref: str) -> YtMcpError:
     )
 
 
-def quota_budget_exceeded(needed: dict[str, int], remaining: dict[str, int]) -> YtMcpError:
+def quota_budget_exceeded(
+    needed: dict[str, int], remaining: dict[str, int], *, dispatch: bool = False
+) -> YtMcpError:
+    message = (
+        "The next YouTube API call would exceed the remaining quota budget and was not sent."
+        if dispatch
+        else "This request would exceed the remaining YouTube quota budget, "
+        "so it was rejected before any API call."
+    )
     return YtMcpError(
         code="QUOTA_BUDGET_EXCEEDED",
-        message="This request would exceed the remaining YouTube quota budget, "
-        "so it was rejected before any API call.",
+        message=message,
         next_action="Try a smaller request (fewer candidates / shorter playlist) or wait for "
         "the daily quota reset (midnight Pacific Time). See get_server_status.",
         details={"estimated_cost": needed, "remaining": remaining},

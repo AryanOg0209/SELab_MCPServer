@@ -16,7 +16,7 @@ from typing import Any
 from ..context import AppContext
 from ..errors import YtMcpError, channel_not_found, video_not_found
 from ..models import Video
-from ..quota import QuotaPlan
+from ..quota import QuotaPlan, quota_workflow
 from ..validation import ChannelRef
 from .similarity import SCORE_LABEL, rank_channels, rank_videos
 from .text import build_search_query, tokenize
@@ -31,8 +31,10 @@ def _pages(n: int) -> int:
     return max(1, math.ceil(n / 50))
 
 
+@quota_workflow
 def get_video_details(ctx: AppContext, video_id: str) -> dict[str, Any]:
-    ctx.ledger.require(QuotaPlan().add("videos.list"))
+    cached = ctx.provider.cached_video(video_id)
+    ctx.ledger.require(QuotaPlan().add("videos.list", int(cached is None)), allow_cache_only=True)
     videos = ctx.provider.get_videos([video_id])
     if not videos:
         raise video_not_found(video_id)
@@ -62,25 +64,50 @@ def _normalise_title(title: str) -> str:
     return " ".join(sorted(set(tokenize(title))))
 
 
+def _video_query(source: Video) -> str:
+    return build_search_query(source.title, source.tags) or build_search_query(
+        source.description[:200], []
+    )
+
+
+def _video_search_plan(
+    ctx: AppContext,
+    plan: QuotaPlan,
+    query: str | None,
+    pool: int,
+    *,
+    source_id: str | None = None,
+    language: str | None = None,
+) -> QuotaPlan:
+    if query == "":
+        return plan
+    ids = ctx.provider.cached_search("v", query, pool, language) if query is not None else None
+    if ids is None:
+        return plan.add("search.list", _pages(pool)).add("videos.list", _pages(pool))
+    missing = sum(ctx.provider.cached_video(vid) is None for vid in set(ids) if vid != source_id)
+    return plan.add("videos.list", math.ceil(missing / 50))
+
+
+@quota_workflow
 def find_similar_videos(
     ctx: AppContext, video_id: str, max_results: int = 10, candidate_pool: int = 25
 ) -> dict[str, Any]:
-    plan = (
-        QuotaPlan()
-        .add("videos.list")  # source
-        .add("search.list", _pages(candidate_pool))
-        .add("videos.list", _pages(candidate_pool))  # batched candidate details
+    source_cached = ctx.provider.cached_video(video_id)
+    plan = _video_search_plan(
+        ctx,
+        QuotaPlan().add("videos.list", int(source_cached is None)),
+        _video_query(source_cached) if source_cached else None,
+        candidate_pool,
+        source_id=video_id,
     )
-    estimated = ctx.ledger.require(plan)
+    estimated = ctx.ledger.require(plan, allow_cache_only=True)
 
     sources = ctx.provider.get_videos([video_id])
     if not sources:
         raise video_not_found(video_id)
     source = sources[0]
 
-    query = build_search_query(source.title, source.tags)
-    if not query:
-        query = build_search_query(source.description[:200], [])
+    query = _video_query(source)
     excluded: Counter = Counter()
     ids = ctx.provider.search_videos(query, candidate_pool) if query else []
     candidate_ids = []
@@ -144,18 +171,52 @@ def _channel_query(title: str, keywords: str, description: str, recent: list[str
     return " ".join(terms) or " ".join(tokenize(title))
 
 
+def _channel_plan(ctx: AppContext, ref: ChannelRef, pool: int) -> QuotaPlan:
+    provider = ctx.provider
+    channel_id = provider.cached_resolution(ref)
+    plan = QuotaPlan().add("channels.list", int(channel_id is None))
+    source = provider.cached_channel(channel_id) if channel_id else None
+    if source is None:
+        return (
+            plan.add("channels.list")
+            .add("playlistItems.list", 1 + pool)
+            .add("search.list")
+            .add("channels.list", _pages(pool))
+        )
+    recent = (
+        provider.cached_uploads(source.uploads_playlist_id, 10)
+        if source.uploads_playlist_id
+        else []
+    )
+    if recent is None:
+        return plan.add("playlistItems.list", 1 + pool).add("search.list").add("channels.list")
+    query = _channel_query(
+        source.title, source.keywords, source.description, [i.title for i in recent]
+    )
+    cached_ids = provider.cached_search("c", query, pool)
+    if cached_ids is None:
+        return plan.add("search.list").add("channels.list").add("playlistItems.list", pool)
+    candidates = [
+        provider.cached_channel(cid) for cid in dict.fromkeys(cached_ids) if cid != channel_id
+    ]
+    return plan.add("channels.list", math.ceil(candidates.count(None) / 50)).add(
+        "playlistItems.list",
+        sum(
+            ch is None
+            or (
+                ch.uploads_playlist_id is not None
+                and provider.cached_uploads(ch.uploads_playlist_id, 10) is None
+            )
+            for ch in candidates
+        ),
+    )
+
+
+@quota_workflow
 def find_similar_channels(
     ctx: AppContext, ref: ChannelRef, max_results: int = 5, candidate_pool: int = 10
 ) -> dict[str, Any]:
-    plan = QuotaPlan()
-    if ref.kind != "id":
-        plan.add("channels.list")  # resolve handle / username
-    plan.add("channels.list")  # source profile
-    plan.add("playlistItems.list")  # source recent uploads
-    plan.add("search.list")
-    plan.add("channels.list", _pages(candidate_pool))
-    plan.add("playlistItems.list", candidate_pool)  # recent uploads per candidate
-    estimated = ctx.ledger.require(plan)
+    estimated = ctx.ledger.require(_channel_plan(ctx, ref, candidate_pool), allow_cache_only=True)
 
     channel_id = ctx.provider.resolve_channel(ref)
     if not channel_id:
@@ -172,7 +233,7 @@ def find_similar_channels(
         try:
             return [i.title for i in ctx.provider.get_playlist_items(ch.uploads_playlist_id, 10)]
         except YtMcpError as err:
-            if err.code in ("QUOTA_EXCEEDED", "RATE_LIMITED"):
+            if err.code in ("QUOTA_EXCEEDED", "QUOTA_BUDGET_EXCEEDED", "RATE_LIMITED"):
                 raise
             notes.append(f"recent uploads unavailable for {ch.title}")
             return []

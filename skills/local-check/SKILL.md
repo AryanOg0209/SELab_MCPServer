@@ -14,7 +14,7 @@ Run the four checks and report PASS/FAIL per step. No YouTube quota is used by d
 
 ## Command
 
-From the repository root:
+From the repository root, with the development dependencies installed (`python -m pip install -e ".[dev]"`):
 
 ```bash
 python skills/local-check/scripts/local_check.py
@@ -30,7 +30,7 @@ Options:
 
 ## Steps performed
 
-1. **Build** - `pip install -e .` equivalent check: package imports and byte-compiles.
+1. **Build** - builds a source distribution and wheel into a disposable directory using the installed build backend.
 2. **Tests** - `pytest -q` (unit, integration, end-to-end, negative, security; live tests excluded).
 3. **Start server** - launches `python -m yt_mcp` over stdio and completes the MCP handshake;
    verifies all 9 tools and both skill resources are listed.
@@ -42,7 +42,7 @@ Print the table produced by the script, for example:
 
 ```
 STEP              RESULT  DETAIL
-build             PASS    import + compileall ok
+build             PASS    source distribution and wheel built
 tests             PASS    92 passed
 start_server      PASS    9 tools, 2 resources
 read_only_call    PASS    pyBasics001: "Python for Beginners..." (18.33 min)
