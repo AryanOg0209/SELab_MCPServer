@@ -171,3 +171,18 @@ def test_missing_client_secrets_is_config_error(tmp_path):
     with pytest.raises(YtMcpError) as exc:
         auth.start("read")
     assert exc.value.code == "CONFIG_ERROR"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows DPAPI and DACL")
+def test_windows_legacy_token_is_migrated_and_protected(tmp_path):
+    from yt_mcp.auth.tokens import TokenStore
+
+    store = TokenStore(tmp_path / "token.json")
+    sample = {"access_token": "local-test-placeholder", "scopes": []}
+    store.path.write_text(json.dumps(sample), encoding="utf-8")
+    assert store.load() == sample
+    assert store.permissions_ok()
+    assert "local-test-placeholder" not in store.path.read_text(encoding="utf-8")
+    assert store.load() == sample
+    assert store.delete()
+    assert store.load() is None

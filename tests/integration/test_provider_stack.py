@@ -50,3 +50,45 @@ def test_cache_survives_restart_but_not_across_modes(make_ctx, tmp_path):
     ctx2 = make_ctx()  # same data dir, new process-equivalent
     ctx2.provider.get_videos(["pyBasics001"])
     assert "get_videos" not in ctx2.raw_provider.calls
+
+
+def test_public_tools_reject_private_metadata_and_remove_legacy_cache(make_ctx, fixtures_copy):
+    from tests.conftest import call_tool
+    from yt_mcp.models import parse_video, video_to_cache
+
+    source = next(item for item in fixtures_copy["videos"]["items"] if item["id"] == "pyBasics001")
+    source["status"]["privacyStatus"] = "private"
+    original = make_ctx(fixtures=fixtures_copy)
+    original.storage.cache_put(
+        "replay:video:pyBasics001", "video", video_to_cache(parse_video(source)), 3600
+    )
+    original.provider.get_videos(["pyBasics002"])
+    ctx = make_ctx(fixtures=fixtures_copy)
+    assert ctx.storage.cache_get("replay:video:pyBasics001") is None
+    assert ctx.storage.cache_get("replay:video:pyBasics002") is not None
+
+    for tool in ("get_video_details", "find_similar_videos"):
+        result = call_tool(ctx, tool, {"video": "pyBasics001"})
+        assert result["error"]["code"] == "VIDEO_NOT_FOUND"
+    assert ctx.provider.get_videos(["pyBasics001"], personal=True)[0].privacy_status == "private"
+    assert ctx.storage.cache_get("replay:video:pyBasics001") is None
+
+
+def test_unlisted_video_is_accessible_by_link_without_caching(make_ctx, fixtures_copy):
+    from tests.conftest import call_tool
+
+    source = next(item for item in fixtures_copy["videos"]["items"] if item["id"] == "pyBasics001")
+    source["status"]["privacyStatus"] = "unlisted"
+    ctx = make_ctx(fixtures=fixtures_copy)
+    out = call_tool(ctx, "get_video_details", {"video": "https://youtu.be/pyBasics001"})
+    assert out["ok"]
+    assert ctx.storage.cache_get("replay:video:pyBasics001") is None
+
+
+def test_recommendation_queries_from_account_signals_are_not_cached(make_ctx):
+    from tests.conftest import call_tool
+
+    ctx = make_ctx()
+    assert call_tool(ctx, "recommend_videos")["ok"]
+    assert "search_videos" in ctx.raw_provider.calls
+    assert ctx.storage.cache_stats().get("search", 0) == 0

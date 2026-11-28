@@ -210,3 +210,52 @@ def test_search_paging_and_channel_resolution(tmp_path):
     from yt_mcp.validation import parse_channel_ref
 
     assert prov.resolve_channel(parse_channel_ref("@mlmentor")) == "UC" + "m" * 22
+
+
+def test_uncertain_playlist_post_does_not_retry_and_is_metered(tmp_path):
+    def responder(req, n):
+        raise httpx.ReadTimeout("result lost", request=req)
+
+    prov, rec, ledger, sleeps = make(tmp_path, responder)
+    with pytest.raises(YtMcpError) as exc:
+        prov.insert_playlist("Title", "Desc", "private")
+    assert exc.value.code == "WRITE_OUTCOME_UNKNOWN"
+    assert len(rec.requests) == 1 and not sleeps
+    assert ledger.used()["units"] == 50
+
+
+def test_the_overall_attempt_deadline_bounds_a_slow_transport(tmp_path):
+    from threading import Event
+
+    release = Event()
+
+    def responder(req, n):
+        release.wait(3)
+        return httpx.Response(200, json={"items": []})
+
+    prov, rec, ledger, _ = make(tmp_path, responder)
+    prov.settings.http_timeout_seconds = 0.05
+    prov.settings.http_max_retries = 0
+    try:
+        with pytest.raises(YtMcpError) as exc:
+            prov.get_videos(["pyBasics001"])
+        assert exc.value.code == "NETWORK_ERROR"
+        assert exc.value.details["kind"] == "timeout"
+        assert len(rec.requests) == ledger.used()["units"] == 1
+    finally:
+        release.set()
+
+
+def test_public_oauth_fallback_excludes_private_video_metadata(tmp_path):
+    private = {**VIDEOS["pyBasics001"], "status": {"privacyStatus": "private"}}
+    provider, recorder, _, _ = make(
+        tmp_path,
+        lambda request, attempt: httpx.Response(200, json={"items": [private]}),
+        api_key=None,
+    )
+    assert provider.get_videos(["pyBasics001"]) == []
+    personal = provider.get_videos(["pyBasics001"], personal=True)
+    assert personal[0].privacy_status == "private"
+    assert all(
+        request.headers["Authorization"].startswith("Bearer ") for request in recorder.requests
+    )

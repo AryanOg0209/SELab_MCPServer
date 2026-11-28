@@ -62,6 +62,8 @@ def test_invalid_video_refs(ref):
     [
         ("UCpyhub0000000000000000000"[:24], "id", "UCpyhub0000000000000000000"[:24]),
         ("@mlmentor", "handle", "@mlmentor"),
+        ("@\u5b66\u7fd2", "handle", "@\u5b66\u7fd2"),
+        ("https://www.youtube.com/@%E5%AD%A6%E7%BF%92/videos", "handle", "@\u5b66\u7fd2"),
         ("mlmentor", "handle", "@mlmentor"),
         ("https://www.youtube.com/@mlmentor", "handle", "@mlmentor"),
         ("https://www.youtube.com/@mlmentor/videos", "handle", "@mlmentor"),
@@ -77,7 +79,15 @@ def test_valid_channel_refs(ref, kind, value):
 
 @pytest.mark.parametrize(
     "ref",
-    ["", "@x", "https://example.com/@mlmentor", "https://www.youtube.com/", "has spaces here"],
+    [
+        "",
+        "@x",
+        "https://example.com/@mlmentor",
+        "https://www.youtube.com/",
+        "has spaces here",
+        "ftp://www.youtube.com/@mlmentor",
+        "https://www.youtube.com/@%FF",
+    ],
 )
 def test_invalid_channel_refs(ref):
     with pytest.raises(YtMcpError) as exc:

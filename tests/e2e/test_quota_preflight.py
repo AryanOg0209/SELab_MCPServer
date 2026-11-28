@@ -66,3 +66,48 @@ def test_estimate_matches_actual_usage_upper_bound(make_ctx):
     used = ctx.ledger.used()
     assert used["units"] <= out["quota_estimate"]["units"]
     assert used["search"] <= out["quota_estimate"]["search"]
+
+
+def test_cached_discovery_still_works_after_quota_exhaustion(make_ctx, fixtures_copy):
+    fixtures_copy["videos"]["search_only"] = []
+    ctx = make_ctx(fixtures=fixtures_copy)
+    args = {"video": "pyBasics001"}
+    assert call_tool(ctx, "find_similar_videos", args)["ok"]
+    calls = list(ctx.raw_provider.calls)
+    ctx.ledger.mark_exhausted()
+    assert call_tool(ctx, "get_video_details", args)["ok"]
+    assert call_tool(ctx, "find_similar_videos", args)["ok"]
+    assert ctx.raw_provider.calls == calls
+
+
+def test_warm_source_is_credited_before_search_and_metadata_dispatch(make_ctx, monkeypatch):
+    ctx = make_ctx(daily_unit_limit=2, quota_reserve_units=0, daily_search_limit=1)
+    args = {"video": "pyBasics001"}
+    assert call_tool(ctx, "get_video_details", args)["ok"]
+    require = ctx.ledger.require
+
+    def expire_after_preflight(*args, **kwargs):
+        result = require(*args, **kwargs)
+        ctx.storage.execute(
+            "DELETE FROM cache_entries WHERE cache_key = ?", ("replay:video:pyBasics001",)
+        )
+        return result
+
+    monkeypatch.setattr(ctx.ledger, "require", expire_after_preflight)
+    result = call_tool(ctx, "find_similar_videos", {**args, "candidate_pool": 5})
+    assert result["ok"]
+    assert result["quota_estimate"] == {"units": 1, "search": 1}
+    assert ctx.ledger.used() == {"units": 2, "search": 1}
+    assert ctx.raw_provider.calls == ["get_videos", "search_videos", "get_videos"]
+
+
+def test_cached_proposal_search_can_run_with_no_search_budget(make_ctx):
+    ctx = make_ctx(daily_search_limit=1)
+    args = {"topic": "python beginners", "total_minutes": 60}
+    first = call_tool(ctx, "propose_playlist", args)
+    assert first["ok"] and ctx.ledger.remaining()["search"] == 0
+    second = call_tool(ctx, "propose_playlist", args)
+    assert second["ok"]
+    assert second["videos"] == first["videos"]
+    assert second["quota_estimate"]["search"] == 0
+    assert ctx.raw_provider.calls.count("search_videos") == 1

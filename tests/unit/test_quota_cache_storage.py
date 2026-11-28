@@ -117,3 +117,82 @@ def test_env_file_loads_only_yt_mcp_keys_and_env_wins(monkeypatch, tmp_path):
     import os
 
     assert "OTHER_SECRET" not in os.environ
+
+
+def test_reservation_is_shared_and_retry_uses_only_free_quota(tmp_path):
+    settings = Settings(daily_unit_limit=2, quota_reserve_units=0)
+    path = tmp_path / "shared.db"
+    first = QuotaLedger(Storage(path), settings)
+    second = QuotaLedger(Storage(path), settings)
+    plan = QuotaPlan().add("videos.list", 2)
+
+    def run():
+        first.require(plan)
+        with pytest.raises(YtMcpError, match="budget"):
+            second.record("videos.list")
+        first.record("videos.list")
+        with pytest.raises(YtMcpError, match="budget"):
+            first.record("videos.list", retry=True)
+
+    first.run_workflow(run)
+    assert second.used()["units"] == 1
+    second.record("videos.list")
+    assert first.used()["units"] == 2
+
+
+def test_reservation_expires_at_quota_rollover(store):
+    ledger = QuotaLedger(store, Settings())
+    before_midnight = 1795593599
+
+    def run():
+        ledger.require(QuotaPlan().add("videos.list"), now=before_midnight)
+        with pytest.raises(YtMcpError, match="budget"):
+            ledger.record("videos.list", now=before_midnight + 1)
+
+    ledger.run_workflow(run)
+    assert ledger.used(before_midnight + 1)["units"] == 0
+
+
+def test_http_timeout_and_retries_are_capped():
+    settings = Settings(http_timeout_seconds=60, http_max_retries=9)
+    assert settings.http_timeout_seconds == 10
+    assert settings.http_max_retries == 2
+    with pytest.raises(ValueError, match="positive"):
+        Settings(http_timeout_seconds=float("nan"))
+
+
+def test_idle_server_purges_untouched_cache_rows(make_ctx):
+    import time
+
+    ctx = make_ctx()
+    now = time.time()
+    ctx.storage.execute(
+        "INSERT INTO cache_entries VALUES (?, ?, ?, ?, ?)",
+        ("idle", "video", "{}", now, now + 0.05),
+    )
+    ctx.ledger.record("videos.list")
+    with ctx.maintain_cache():
+        deadline = time.monotonic() + 2
+        while ctx.storage.cache_stats() and time.monotonic() < deadline:
+            time.sleep(0.01)
+    assert ctx.storage.cache_stats() == {}
+    assert ctx.ledger.used()["units"] == 1
+
+
+def test_existing_proposal_database_migrates_without_rewriting_hash(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "legacy.sqlite3"
+    with sqlite3.connect(path) as conn:
+        conn.execute(
+            "CREATE TABLE proposals (proposal_id TEXT PRIMARY KEY, content_json TEXT NOT NULL, "
+            "content_hash TEXT NOT NULL, status TEXT NOT NULL, created_at REAL NOT NULL, "
+            "expires_at REAL NOT NULL, playlist_id TEXT, updated_at REAL NOT NULL)"
+        )
+        conn.execute(
+            "INSERT INTO proposals VALUES ('legacy', '{}', 'original-hash', 'proposed', 0, 1, NULL, 0)"
+        )
+    storage = Storage(path)
+    row = storage.query("SELECT content_hash, mode, owner_channel FROM proposals")[0]
+    assert tuple(row) == ("original-hash", None, None)
+    storage.close()

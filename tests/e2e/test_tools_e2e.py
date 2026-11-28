@@ -195,3 +195,37 @@ def test_fr5_minimum_video_length_excludes_shorts(make_ctx):
         make_ctx(min_video_seconds=0), "propose_playlist", {"topic": "python", "total_minutes": 120}
     )
     assert "shorter_than_0_s" not in out["excluded_candidates"]
+
+
+def test_all_mcp_tools_publish_object_output_schemas(make_ctx):
+    import asyncio
+
+    from jsonschema import Draft202012Validator
+    from mcp import Client
+
+    from yt_mcp.server import create_server
+
+    async def check():
+        async with Client(create_server(make_ctx())) as client:
+            tools = (await client.list_tools()).tools
+            assert len(tools) == 9
+            for tool in tools:
+                schema = tool.output_schema
+                assert schema is not None and schema["type"] == "object", tool.name
+                Draft202012Validator.check_schema(schema)
+                Draft202012Validator(schema).validate(
+                    {
+                        "ok": False,
+                        "error": {
+                            "code": "EXAMPLE",
+                            "message": "Example failure",
+                            "next_action": "Try again",
+                        },
+                    }
+                )
+            tool = next(tool for tool in tools if tool.name == "get_video_details")
+            result = await client.call_tool(tool.name, {"video": "pyBasics001"})
+            assert not result.is_error
+            Draft202012Validator(tool.output_schema).validate(result.structured_content)
+
+    asyncio.run(check())
